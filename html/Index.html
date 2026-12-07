@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>色塊配對挑戰</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="brand-mark"></div>
+        <h1>色塊配對挑戰</h1>
+      </div>
+      <div class="status" id="status">0 / 9 配對</div>
+      <div class="status" id="firebaseStatus">模擬器連線中</div>
+      <div class="timer status" id="timer">剩餘時間：60 秒</div>
+    </header>
+
+    <main>
+      <section class="side left" aria-label="可操作區">
+        <h2 class="side-title">我的色塊 <span>用地墊踩踏</span></h2>
+        <div class="grid" id="leftGrid"></div>
+      </section>
+
+      <div class="divider"></div>
+
+      <section class="side" aria-label="題目區">
+        <h2 class="side-title">題目色塊 <span>每格隨機 1–6 下</span></h2>
+        <div class="grid" id="targetGrid"></div>
+        <div class="actions">
+          <button class="action primary" id="shuffleBtn">重新出題</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="complete" id="complete">
+    <div class="complete-card">
+      <h2>配對成功！</h2>
+      <p id="resultText">九個色塊全部一致</p>
+      <button class="action primary" id="againBtn">再玩一次</button>
+    </div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <script>
+    const palette = [
+      '#ff3b30', // 紅
+      '#ff8a1f', // 橙
+      '#ffd84d', // 黃
+      '#48cf91', // 綠
+      '#4a90e2', // 藍
+      '#6256d9', // 靛
+      '#9b4dcc'  // 紫
+    ];
+
+    const leftGrid = document.getElementById('leftGrid');
+    const targetGrid = document.getElementById('targetGrid');
+    const status = document.getElementById('status');
+    const timerDisplay = document.getElementById('timer');
+    const firebaseStatus = document.getElementById('firebaseStatus');
+    const complete = document.getElementById('complete');
+    let leftSteps = Array(9).fill(0);
+    let targetSteps = [];
+    let moves = 0;
+    let timer;
+    let timeLimit = 60;
+    let lastFirebaseKey = '';
+
+    const firebaseConfig = {
+      apiKey: 'AIzaSyBh5LaSQhP47EkMDsqv-8vjjGWqqQ7S4fk',
+      authDomain: 'smart-6f268.firebaseapp.com',
+      databaseURL: 'https://smart-6f268-default-rtdb.firebaseio.com',
+      projectId: 'smart-6f268',
+      storageBucket: 'smart-6f268.firebasestorage.app',
+      messagingSenderId: '450943300078',
+      appId: '1:450943300078:web:59c76dc68cd12c13c05eff'
+    };
+
+    function initFirebase() {
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        database.ref('.info/connected').on('value', snapshot => {
+          firebaseStatus.textContent = snapshot.val() ? '模擬器已連線' : '模擬器未連線';
+        });
+
+        database.ref('mat_presses').limitToLast(1).on('child_added', snapshot => {
+          const press = snapshot.val();
+          if (!press || snapshot.key === lastFirebaseKey) return;
+          lastFirebaseKey = snapshot.key;
+
+          const groupId = Number(press.groupId);
+          const matNumber = Number(press.matNumber);
+          if (groupId === 1 && matNumber >= 1 && matNumber <= 9) {
+            pressTile(matNumber - 1);
+          }
+        });
+      } catch (error) {
+        firebaseStatus.textContent = '模擬器無法連線';
+        console.error(error);
+      }
+    }
+
+    function shuffle(array) {
+      const copy = [...array];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function createGrid(container, isTarget) {
+      container.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const tile = document.createElement(isTarget ? 'div' : 'button');
+        tile.className = 'tile';
+        tile.dataset.index = i;
+        if (!isTarget) {
+          tile.type = 'button';
+          tile.setAttribute('aria-label', `第 ${i + 1} 格地墊，可踩 1 到 6 下`);
+          tile.addEventListener('click', () => pressTile(i));
+        }
+        container.appendChild(tile);
+      }
+    }
+
+    function startGame() {
+      clearInterval(timer);
+      timeLimit = 60;
+      lastFirebaseKey = '';
+      targetSteps = Array.from({ length: 9 }, () => 1 + Math.floor(Math.random() * 6));
+      leftSteps = Array(9).fill(0);
+      moves = 0;
+
+      document.querySelector('#complete h2').textContent = '配對成功！';
+      complete.classList.remove('show');
+      createGrid(leftGrid, false);
+      createGrid(targetGrid, true);
+      render();
+      updateStatus();
+      startTimer();
+    }
+
+    function render() {
+      [...leftGrid.children].forEach((tile, i) => {
+        tile.style.backgroundColor = palette[leftSteps[i] % palette.length];
+        tile.classList.toggle('correct', leftSteps[i] === targetSteps[i]);
+        tile.title = `已踩 ${leftSteps[i]} 下 / 目標 ${targetSteps[i]} 下`;
+      });
+      [...targetGrid.children].forEach((tile, i) => {
+        tile.style.backgroundColor = palette[targetSteps[i] % palette.length];
+        tile.title = `目標：${targetSteps[i]} 下`;
+      });
+    }
+
+    function pressTile(index) {
+      if (complete.classList.contains('show')) return;
+      leftSteps[index] = (leftSteps[index] + 1) % 12;
+      moves++;
+      render();
+      updateStatus();
+
+      if (leftSteps.every((step, i) => step === targetSteps[i])) {
+        setTimeout(() => {
+          document.querySelector('#complete h2').textContent = '配對成功！';
+          document.getElementById('resultText').textContent = `共操作 ${moves} 次，九個色塊全部一致`;
+          complete.classList.add('show');
+          clearInterval(timer);
+        }, 260);
+      }
+    }
+
+    function updateStatus() {
+      const matched = leftSteps.filter((step, i) => step === targetSteps[i]).length;
+      status.textContent = `${matched} / 9 配對`;
+    }
+
+    function startTimer() {
+      timerDisplay.textContent = `剩餘時間：${timeLimit} 秒`;
+      timer = setInterval(() => {
+        timeLimit--;
+        timerDisplay.textContent = `剩餘時間：${timeLimit} 秒`;
+        if (timeLimit <= 0) {
+          clearInterval(timer);
+          const remaining = leftSteps.filter((step, i) => step !== targetSteps[i]).length;
+          document.querySelector('#complete h2').textContent = '時間到！';
+          document.getElementById('resultText').textContent = `共操作 ${moves} 次，還差 ${remaining} 格`;
+          complete.classList.add('show');
+        }
+      }, 1000);
+    }
+
+    document.getElementById('againBtn').addEventListener('click', startGame);
+
+    initFirebase();
+    startGame();
+  </script>
+</body>
+</html>
