@@ -88,6 +88,8 @@ function startGame() {
   leftSteps = Array(9).fill(0);
   moves = 0;
   elapsedSeconds = 0;
+  lastFirebaseKey = '';
+  hasSeenFirebaseRecord = false;
 
   document.querySelector('#complete h2').textContent = '配對成功！';
   complete.classList.remove('show');
@@ -98,16 +100,28 @@ function startGame() {
   startTimer();
 }
 
+function getLeftColorIndex(step) {
+  return step % palette.length;
+}
+
+function getTargetColorIndex(step) {
+  return step % palette.length;
+}
+
+function colorsMatch(index) {
+  return getLeftColorIndex(leftSteps[index]) === getTargetColorIndex(targetSteps[index]);
+}
+
 function render() {
   [...leftGrid.children].forEach((tile, i) => {
-    tile.style.backgroundColor = palette[leftSteps[i] % palette.length];
-    tile.classList.toggle('correct', leftSteps[i] === targetSteps[i]);
-    tile.title = `已踩 ${leftSteps[i]} 下 / 目標 ${targetSteps[i]} 下`;
+    tile.style.backgroundColor = palette[getLeftColorIndex(leftSteps[i])];
+    tile.classList.toggle('correct', colorsMatch(i));
+    tile.title = `已呈現：${palette[getLeftColorIndex(leftSteps[i])]}`;
   });
 
   [...targetGrid.children].forEach((tile, i) => {
-    tile.style.backgroundColor = palette[targetSteps[i] % palette.length];
-    tile.title = `目標：${targetSteps[i]} 下`;
+    tile.style.backgroundColor = palette[getTargetColorIndex(targetSteps[i])];
+    tile.title = `目標顏色`;
   });
 }
 
@@ -119,13 +133,13 @@ function pressTile(index) {
   render();
   updateStatus();
 
-  if (leftSteps.every((step, i) => step === targetSteps[i])) {
+  if (leftSteps.every((step, i) => colorsMatch(i))) {
     finishGame(true);
   }
 }
 
 function updateStatus() {
-  const matched = leftSteps.filter((step, i) => step === targetSteps[i]).length;
+  const matched = leftSteps.filter((step, i) => colorsMatch(i)).length;
   status.textContent = `${matched} / 9 配對`;
 }
 
