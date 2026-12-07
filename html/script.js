@@ -21,49 +21,6 @@ let moves = 0;
 let elapsedSeconds = 0;
 let timer = null;
 let timerStartedAt = 0;
-let lastFirebaseKey = '';
-let hasSeenFirebaseRecord = false;
-
-const firebaseConfig = {
-  apiKey: 'AIzaSyBh5LaSQhP47EkMDsqv-8vjjGWqqQ7S4fk',
-  authDomain: 'smart-6f268.firebaseapp.com',
-  databaseURL: 'https://smart-6f268-default-rtdb.firebaseio.com',
-  projectId: 'smart-6f268',
-  storageBucket: 'smart-6f268.firebasestorage.app',
-  messagingSenderId: '450943300078',
-  appId: '1:450943300078:web:59c76dc68cd12c13c05eff'
-};
-
-function initFirebase() {
-  try {
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    const database = firebase.database();
-
-    database.ref('.info/connected').on('value', snapshot => {
-      firebaseStatus.textContent = snapshot.val() ? '模擬器已連線' : '模擬器未連線';
-    });
-
-    database.ref('mat_presses').limitToLast(1).on('child_added', snapshot => {
-      const press = snapshot.val();
-      if (!press || snapshot.key === lastFirebaseKey) return;
-
-      lastFirebaseKey = snapshot.key;
-      if (!hasSeenFirebaseRecord) {
-        hasSeenFirebaseRecord = true;
-        return;
-      }
-
-      const groupId = Number(press.groupId);
-      const matNumber = Number(press.matNumber);
-      if (groupId === 1 && matNumber >= 1 && matNumber <= 9) {
-        pressTile(matNumber - 1);
-      }
-    });
-  } catch (error) {
-    firebaseStatus.textContent = '模擬器無法連線';
-    console.error(error);
-  }
-}
 
 function createGrid(container, isTarget) {
   container.innerHTML = '';
@@ -88,8 +45,6 @@ function startGame() {
   leftSteps = Array(9).fill(0);
   moves = 0;
   elapsedSeconds = 0;
-  lastFirebaseKey = '';
-  hasSeenFirebaseRecord = false;
 
   document.querySelector('#complete h2').textContent = '配對成功！';
   complete.classList.remove('show');
@@ -97,6 +52,7 @@ function startGame() {
   createGrid(targetGrid, true);
   render();
   updateStatus();
+  window.resetMatInput?.();
   startTimer();
 }
 
@@ -125,7 +81,7 @@ function render() {
   });
 }
 
-function pressTile(index) {
+window.pressTile = function pressTile(index) {
   if (complete.classList.contains('show')) return;
 
   leftSteps[index] = (leftSteps[index] + 1) % palette.length;
@@ -182,5 +138,4 @@ function finishGame(completed) {
 document.getElementById('shuffleBtn').addEventListener('click', startGame);
 document.getElementById('againBtn').addEventListener('click', startGame);
 
-initFirebase();
 startGame();
